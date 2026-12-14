@@ -113,6 +113,30 @@ One-time password secret of 'alice':
   a minute.
 - **Over SSH:** the same secret also signs in to SFTP, as keyboard-interactive.
 
+## Over SSH
+
+A server can be talked to over its SSH port instead of HTTPS, where only
+SSH gets through to it, or where it has no certificate worth the name:
+
+```text
+mimir-sync> server add ssh://files.example.org:8022
+ssh://files.example.org:8022/ shows the host key
+  SHA256:Xx0y...
+Compare it with the one the server's banner shows. If they are alike:
+  server add ssh://files.example.org:8022/ SHA256:Xx0y...
+```
+
+- **What runs over it:** everything the sync does over HTTPS — the feed, the
+  files up and down, moves, removals — in one channel of one SSH connection,
+  as CBOR. A feed that waits holds up nothing else on it.
+- **The host key:** a server is taken only with the fingerprint of its host
+  key, and a server that shows another one is not talked to at all.
+- **Signing in:** with `--key` or `--totp`, never with a password; a login
+  with a password passes SSH servers over and says so in `server list`.
+- **Another server:** SSH and HTTPS servers can be mixed — the order of
+  `server list` is the order they are tried in. The servers a server names
+  are its HTTPS URLs.
+
 ## At the prompt
 
 `help` lists the commands, and Tab completes them.
@@ -199,6 +223,8 @@ each other, and drive the client against them:
 
 - the commands as somebody setting up the sync would type them;
 - learning the second server, and going on with it when the first goes down;
+- a server over SSH: taken with its host key alone, synced with a key and
+  with one-time passwords, and passed over with a password;
 - pause and resume, conflict copies, removing a folder and adding it again;
 - `--once`, and `--background` until `--stop`;
 - one sync per configuration;

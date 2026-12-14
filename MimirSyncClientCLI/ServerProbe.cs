@@ -98,7 +98,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         #region (static) TryParseUrl(Text, out Url)
 
         /// <summary>
-        /// A server's URL from what was typed - https:// in front where nothing is.
+        /// A server's URL from what was typed - https:// in front where nothing
+        /// is; ssh://host:port for one that is talked to over SSH.
         /// </summary>
         public static Boolean TryParseUrl(String Text, out Uri Url)
         {
@@ -109,12 +110,18 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                            ? Text
                            : "https://" + Text;
 
-            if (!Uri.TryCreate(text, UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp))
+            if (!Uri.TryCreate(text, UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp && url.Scheme != "ssh"))
                 return false;
 
-            Url = new SyncServer(url).Url;
-
-            return true;
+            try
+            {
+                Url = new SyncServer(url).Url;
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
 
         }
 

@@ -54,6 +54,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         /// <inheritdoc/>
         public override Byte[]  PublicKeyBlob  { get; }
 
+        /// <summary>
+        /// The key, as Hermod's SSH client signs in with it.
+        /// </summary>
+        internal ISshHostKey    SshKey
+            => key;
+
         #endregion
 
         #region Constructor(s)

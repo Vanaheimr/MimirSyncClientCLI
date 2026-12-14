@@ -5,7 +5,7 @@ and holds a secret.
 
 | File | What it is |
 |------|------------|
-| `client.json` | The login (and, where it signs in that way, the SSH private key file it signs in with, or that it signs in with one-time passwords), the servers (the preferred one first, each with the SHA-256 of its certificate where that is self-signed, and marked `learned` where a server named it) and the folders (the directory here, the path on the servers, whether it is paused). The prompt changes this file; edit it by hand only while no sync runs. |
+| `client.json` | The login (and, where it signs in that way, the SSH private key file it signs in with, or that it signs in with one-time passwords), the servers (the preferred one first, each with the SHA-256 of its certificate where that is self-signed, or the fingerprint of its host key for an `ssh://` one, and marked `learned` where a server named it) and the folders (the directory here, the path on the servers, whether it is paused). The prompt changes this file; edit it by hand only while no sync runs. |
 | `password` | The login's password — or the passphrase of its encrypted SSH key, or the secret of its one-time passwords. On Windows it is protected with DPAPI for the Windows user, so the file is no use to anybody else or on another computer. On Linux and macOS it is a file only its user may read (0600). `account forget` deletes it. |
 | `logs/sync-YYYY-MM-DD.log` | The log from info up, one file a day, kept for 14 days. It is all there is to see of a sync that runs in the background. |
 | `status.json` | How the sync that runs (or ran last) is doing. It is written whenever that changes, and read by `--status`. |

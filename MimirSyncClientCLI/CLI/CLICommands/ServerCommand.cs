@@ -30,7 +30,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
     /// <remarks>
     /// One is enough: it names the others it replicates with, and they are
     /// learned. A server with a self-signed certificate is taken only with its
-    /// SHA-256 - the one its banner shows - so that nobody else can pose as it.
+    /// SHA-256 - the one its banner shows - so that nobody else can pose as it;
+    /// one over SSH only with the fingerprint of its host key.
     /// </remarks>
     public class ServerCommand(SyncClientCLI CLI) : ACLICommand<SyncClientCLI>(CLI),
                                                     ICLICommand
@@ -93,7 +94,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                                         Select((server, index) => $"  {index + 1}. {(server.Current ? "*" : " ")} {server.Url}" +
                                                                   (server.Learned ? " (named by a server)" : "") +
                                                                   (service.Config.Servers.FirstOrDefault(entry => ClientConfig.SameServer(entry.Url, new Uri(server.Url)))?.Certificate is String pin
-                                                                       ? $", certificate {pin}"
+                                                                       ? server.Url.StartsWith("ssh:", StringComparison.Ordinal)
+                                                                             ? $", host key {pin}"
+                                                                             : $", certificate {pin}"
                                                                        : "") +
                                                                   (server.DownUntil is not null ? $" - down: {server.LastError}" : "")).
                                         ToList();
@@ -109,7 +112,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                 {
 
                     if (!ServerProbe.TryParseUrl(Arguments[2], out var url))
-                        return [ $"'{Arguments[2]}' is no http(s) URL: give the one the server's banner shows, e.g. https://files.example.org:8443/." ];
+                        return [ $"'{Arguments[2]}' is no URL of a server: give the one the server's banner shows, e.g. https://files.example.org:8443/ - or ssh://files.example.org:8022 for its SSH." ];
+
+                    if (url.Scheme == "ssh")
+                        return await AddSshServerAsync(url, Arguments.Length == 4 ? Arguments[3] : null, CancellationToken);
 
                     var pin = Arguments.Length == 4
                                   ? Arguments[3].Replace(":", "").Trim().ToLowerInvariant()
@@ -204,8 +210,83 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
 
         public override String Help()
 
-            => $"{CommandName} [list | add <url> [<certificate sha-256>] | remove <url or number> | first <url or number>] - " +
-                "the servers, asked in their order; one is enough, the others it replicates with are learned from it";
+            => $"{CommandName} [list | add <url> [<certificate sha-256>] | add ssh://<host>:<port> [<host key SHA256:...>] | remove <url or number> | first <url or number>] - " +
+                "the servers, asked in their order; one is enough, the others it replicates with are learned from it; over SSH, " +
+                "the login signs in with its SSH key or one-time passwords";
+
+        #endregion
+
+        #region (private) AddSshServerAsync(Url, HostKey, CancellationToken)
+
+        /// <summary>
+        /// A server talked to over the sync subsystem of its SSH: taken only
+        /// with the fingerprint of its host key - the one its banner shows.
+        /// </summary>
+        private async Task<String[]> AddSshServerAsync(Uri                Url,
+                                                       String?            HostKey,
+                                                       CancellationToken  CancellationToken)
+        {
+
+            var service  = cli.Service;
+            String? pin  = null;
+
+            if (HostKey is not null)
+            {
+                try
+                {
+                    pin = new SyncServer(Url, HostKey).HostKey;
+                }
+                catch (ArgumentException)
+                {
+                    return [ $"'{HostKey}' is no fingerprint of a host key: SHA256:... as the server's banner and ssh show it." ];
+                }
+            }
+
+            var server        = new SyncServer(Url);
+            var (shown, why)  = await SshSyncChannel.HostKeyOfAsync(server.Host, server.Port, TimeSpan.FromSeconds(10), CancellationToken);
+
+            if (shown is not null && pin is null)
+                return [
+                    $"{Url} shows the host key",
+                    $"  {shown}",
+                     "Compare it with the one the server's banner shows. If they are alike:",
+                    $"  server add {Url} {shown}"
+                ];
+
+            if (shown is not null && shown != pin)
+                return [
+                    $"{Url} shows another host key than the one given:",
+                    $"  {shown}",
+                     "Nothing was added. A server that shows another host key than its banner may not be the server."
+                ];
+
+            if (shown is null && pin is null)
+                return [
+                    $"{Url} does not answer now ({why}), so its host key cannot be shown.",
+                    $"Nothing was added: 'server add {Url} <SHA256:...>' with the host key its banner shows takes it all the same."
+                ];
+
+            var lines = new List<String>();
+
+            if (shown is null)
+                lines.Add($"{Url} does not answer now ({why}) - added all the same; it is tried whenever the others are down.");
+
+            if (service.Config.Login is String login && service.Config.KeyFile is null && !service.Config.Totp)
+                lines.Add($"Over SSH, '{login}' signs in with its SSH key or one-time passwords, never a password: 'account {login} --key <file>' or 'account {login} --totp'. " +
+                           "Until then this server is passed over.");
+
+            var added = await service.AddServerAsync(new ServerEntry(Url, pin));
+
+            lines.Insert(0, added
+                                ? $"{Url} is a server of this client now, over the sync subsystem of its SSH."
+                                : $"{Url} was a server already; it is kept with what was said of it now.");
+
+            if (service.Missing is String missing)
+                lines.Add($"Still missing: {missing}.");
+
+            return [ .. lines ];
+
+        }
 
         #endregion
 

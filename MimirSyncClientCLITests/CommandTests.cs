@@ -118,7 +118,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI.Tests
             Assert.That(await Type("sync"),       Does.Contain("it needs a server"));
             Assert.That(await Type("server"),     Does.Contain("No server yet"));
 
-            Assert.That(await Type("server", "add", "ftp://a.example.org/"), Does.Contain("no http(s) URL"));
+            Assert.That(await Type("server", "add", "ftp://a.example.org/"), Does.Contain("is no URL of a server"));
 
             var added = await Type("server", "add", a.Base.ToString());
 

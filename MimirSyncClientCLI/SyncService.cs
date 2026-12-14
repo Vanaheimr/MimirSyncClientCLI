@@ -299,7 +299,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
             => CheckLoginAsync(Login,
                                servers => new ServerPool(servers, Login, Password) {
                                               ConnectTimeout  = Timings.ConnectTimeout,
-                                              RequestTimeout  = TimeSpan.FromSeconds(20)
+                                              RequestTimeout  = TimeSpan.FromSeconds(20),
+                                              OpenChannel     = SshSyncChannel.Opener(null, null)
                                           },
                                "with that password",
                                CancellationToken);
@@ -315,7 +316,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
             => CheckLoginAsync(Login,
                                servers => new ServerPool(servers, Login, Key) {
                                               ConnectTimeout  = Timings.ConnectTimeout,
-                                              RequestTimeout  = TimeSpan.FromSeconds(20)
+                                              RequestTimeout  = TimeSpan.FromSeconds(20),
+                                              OpenChannel     = SshSyncChannel.Opener(Key as KeyFile, null)
                                           },
                                $"with the key {Key.Fingerprint} - is it one of the login's? 'user keys {Login}' at the server's prompt says",
                                CancellationToken);
@@ -331,7 +333,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
             => CheckLoginAsync(Login,
                                servers => new ServerPool(servers, Login, () => HermodTotpKeyboardInteractive.Generate(Totp)) {
                                               ConnectTimeout  = Timings.ConnectTimeout,
-                                              RequestTimeout  = TimeSpan.FromSeconds(20)
+                                              RequestTimeout  = TimeSpan.FromSeconds(20),
+                                              OpenChannel     = SshSyncChannel.Opener(null, Totp)
                                           },
                                "with one-time passwords of that secret - is it the one 'user totp' made at the server, and does this computer's clock go right?",
                                CancellationToken);
@@ -1016,18 +1019,21 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                            ? new ServerPool(known, login, () => HermodTotpKeyboardInteractive.Generate(made)) {
                                  ConnectTimeout  = Timings.ConnectTimeout,
                                  RetryMin        = Timings.ServerRetryMin,
-                                 RetryMax        = Timings.ServerRetryMax
+                                 RetryMax        = Timings.ServerRetryMax,
+                                 OpenChannel     = SshSyncChannel.Opener(null, made)
                              }
                        : key is not null
                            ? new ServerPool(known, login, key) {
                                  ConnectTimeout  = Timings.ConnectTimeout,
                                  RetryMin        = Timings.ServerRetryMin,
-                                 RetryMax        = Timings.ServerRetryMax
+                                 RetryMax        = Timings.ServerRetryMax,
+                                 OpenChannel     = SshSyncChannel.Opener(key, null)
                              }
                            : new ServerPool(known, login, password!) {
                                  ConnectTimeout  = Timings.ConnectTimeout,
                                  RetryMin        = Timings.ServerRetryMin,
-                                 RetryMax        = Timings.ServerRetryMax
+                                 RetryMax        = Timings.ServerRetryMax,
+                                 OpenChannel     = SshSyncChannel.Opener(null, null)
                              };
 
                 pool.Switched += OnSwitched;
