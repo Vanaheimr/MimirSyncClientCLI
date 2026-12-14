@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  # Pull requests: one run per branch, newest wins. Pushes: one run per commit,
+  # and nothing cancels anything - the same arrangement as MimirCLI and the
+  # other repositories of this stack.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+
+  # ---------------------------------------------------------------------------
+  # One leg per system the client runs on - each starts it at sign-in in a way
+  # of its own, keeps the password in a way of its own, and compares file
+  # names in a way of its own:
+  #
+  #  * Windows: the Run key, DPAPI, names alike in any case.
+  #  * Debian 13: systemd user units, a file of mode 0600, names that differ
+  #    in case being different files. An Ubuntu runner with a debian:13
+  #    container, as MimirCLI has it.
+  #  * macOS: launchd agents, 0600, names alike in any case.
+  #
+  # fail-fast is off: "red on exactly one system" is the most useful thing a
+  # matrix like this says.
+  # ---------------------------------------------------------------------------
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            leg: windows-latest
+          - os: ubuntu-latest
+            container: debian:13
+            leg: debian-13-container
+          - os: macos-latest
+            leg: macos-latest
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    steps:
+
+      - name: Allow long paths (Windows)
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
+      # Without git, actions/checkout falls back to a tarball, which brings no
+      # submodules. The rest is what .NET needs on a bare Debian.
+      - name: Install prerequisites (Debian container)
+        if: matrix.container == 'debian:13'
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 tzdata && git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      # No Node.js: the client has no web frontend, and the Mimir servers of
+      # the tests are built without theirs (WithoutFrontend=true).
+      - name: Build
+        run: dotnet build MimirSyncClientCLI.slnx --configuration Release
+
+      - name: Test
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          dotnet test MimirSyncClientCLITests/MimirSyncClientCLITests.csproj --configuration Release --no-build \
+              --logger "console;verbosity=normal" \
+              --logger "trx;LogFileName=MimirSyncClientCLITests-${{ matrix.leg }}.trx" \
+              --results-directory artifacts
+
+      # The question no test in-process asks: does the program run as the
+      # start at sign-in runs it - in the background, a process of its own -
+      # say how it does to --status from another process, end quietly where
+      # another runs, and stop on --stop with exit code 0?
+      - name: The sync runs in the background and stops
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -u
+          tmp="$(mktemp -d)"
+          client="dotnet MimirSyncClientCLI/bin/Release/net11.0/MimirSyncClientCLI.dll --config $tmp/config"
+
+          $client --background > "$tmp/background.out" 2>&1 &
+          pid=$!
+
+          running=1
+          for _ in $(seq 1 30); do
+              $client --status | grep -q "in the background" && { running=0; break; }
+              sleep 1
+          done
+
+          $client --status
+          $client --background; second=$?
+          $client --stop; stopped=$?
+          wait "$pid"; exit_code=$?
+
+          echo "running   -> $([ "$running" = 0 ] && echo yes || echo no)"
+          echo "second    -> exit code $second"
+          echo "--stop    -> exit code $stopped"
+          echo "first     -> exit code $exit_code"
+          echo "log:"
+          cat "$tmp"/config/logs/*.log || true
+
+          [ "$running" = 0 ] && [ "$second" = 0 ] && [ "$stopped" = 0 ] && [ "$exit_code" = 0 ]
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.leg }}
+          path: artifacts/*.trx

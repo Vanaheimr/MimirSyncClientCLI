@@ -1,0 +1,17 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+artifacts/
+TestResults/
+*.user
+*.suo
+.vs/
+.idea/
+
+# What the client keeps on this computer: the login and its password, the
+# servers and folders, its log, and whether it runs. Paths of this machine and
+# a secret - none of it belongs in git. See MimirSyncClientCLI/config/README.md.
+MimirSyncClientCLI/config/*
+!MimirSyncClientCLI/config/README.md

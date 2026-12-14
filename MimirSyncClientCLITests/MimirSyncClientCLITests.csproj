@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Features>$(Features);runtime-async=on</Features>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="NUnit" Version="5.0.0" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.15.0" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MimirSyncClientCLI\MimirSyncClientCLI.csproj" />
+
+    <!--
+      Real servers to sync with, started in the tests. Without their web
+      frontend, so that nothing here needs Node.js: they are given a directory
+      with an index.html instead. Mimir hands the property on to nobody, so
+      Hermod and Styx stay the same builds as everywhere else.
+    -->
+    <ProjectReference Include="..\libs\Mimir\Mimir\Mimir.csproj" AdditionalProperties="WithoutFrontend=true" />
+  </ItemGroup>
+
+</Project>
