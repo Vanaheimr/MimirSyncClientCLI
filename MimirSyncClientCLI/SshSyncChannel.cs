@@ -21,6 +21,7 @@ using System.Net;
 
 using org.GraphDefined.Vanaheimr.Illias;
 using org.GraphDefined.Vanaheimr.Hermod;
+using org.GraphDefined.Vanaheimr.Hermod.DNS;
 using org.GraphDefined.Vanaheimr.Hermod.SSH;
 using org.GraphDefined.Vanaheimr.Hermod.SSH.Client;
 using org.GraphDefined.Vanaheimr.Hermod.WebSocket;
@@ -39,6 +40,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
     {
 
         #region Data
+
+        /// <summary>
+        /// Hermod's SSH client asks no resolver of the operating system: the
+        /// host names of the servers go to the DNS servers of the network
+        /// configuration, with this client - one for all channels, for its cache.
+        /// </summary>
+        private static readonly Lazy<DNSClient> dns = new (() => new DNSClient(), LazyThreadSafetyMode.ExecutionAndPublication);
 
         private readonly SshMessageClient      client;
         private readonly SshMessageConnection  connection;
@@ -86,6 +94,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                                                            Port          = IPPort.Parse((UInt16) server.Port),
                                                            Ssh           = new SSHClientOptions {
                                                                                Username             = User_Id.Parse(login),
+                                                                               DNSClient            = dns.Value,
                                                                                Credentials          = Key is not null ? [ Key.SshKey ] : [],
                                                                                KeyboardInteractive  = Totp is not null ? HermodTotpKeyboardInteractive.Answer(Totp) : null,
                                                                                VerifyHostKey        = blob => (shown = SshFingerprint.Sha256(blob)) == server.HostKey,
@@ -154,6 +163,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                                                               IPPort.Parse((UInt16) Port),
                                                               new SSHClientOptions {
                                                                   Username       = User_Id.Parse("mimir-sync-probe"),
+                                                                  DNSClient      = dns.Value,
                                                                   ConnectTimeout = Timeout,
                                                                   // Seen, and refused: nothing more goes to it.
                                                                   VerifyHostKey  = blob => {
