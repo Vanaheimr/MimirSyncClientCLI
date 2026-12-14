@@ -20,6 +20,8 @@
     -->
     <ProjectReference Include="..\libs\Mimir\MimirSyncClient\MimirSyncClient.csproj" />
     <ProjectReference Include="..\libs\Styx\Styx\Styx.csproj" />
+    <!-- For SSH private keys: reading them, signing with them. -->
+    <ProjectReference Include="..\libs\Hermod\Hermod\Hermod.csproj" />
   </ItemGroup>
 
 </Project>

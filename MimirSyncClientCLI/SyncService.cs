@@ -17,7 +17,11 @@
 
 #region Usings
 
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
+
+using org.GraphDefined.Vanaheimr.Hermod;
+using org.GraphDefined.Vanaheimr.Hermod.SSH;
 
 #endregion
 
@@ -101,6 +105,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         private          MimirApi?      api;
         private          Boolean        watch     = true;
         private          String?        password;
+        private          KeyFile?       key;
+        private          TOTPConfig?    totp;
+        private          String?        keyProblem;
 
         #endregion
 
@@ -112,7 +119,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         /// <summary>The login, the servers, the folders.</summary>
         public ClientConfig    Config      { get; }
 
-        /// <summary>Where the password is kept.</summary>
+        /// <summary>Where the password is kept - or the passphrase of the key.</summary>
         public SecretStore     Secrets     { get; }
 
         /// <summary>The log.</summary>
@@ -136,6 +143,24 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         }
 
         /// <summary>
+        /// The SSH key the login signs in with; null where it signs in with its
+        /// password, or the key cannot be had.
+        /// </summary>
+        public KeyFile?        Key
+        {
+            get { lock (padlock) return key; }
+        }
+
+        /// <summary>
+        /// The one-time password configuration the login signs in with; null
+        /// where it signs in otherwise.
+        /// </summary>
+        public TOTPConfig?     Totp
+        {
+            get { lock (padlock) return totp; }
+        }
+
+        /// <summary>
         /// What it needs before it can sync, in words; null where nothing.
         /// </summary>
         public String?         Missing
@@ -149,7 +174,19 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                 if (Config.Login is not String login)
                     return "a login - 'account <login>'";
 
-                if (password is null)
+                if (Config.KeyFile is String keyFile)
+                {
+                    if (key is null)
+                        return $"the key of '{login}' - {keyProblem ?? $"'{keyFile}' cannot be read"} - 'account {login} --key <file>'";
+                }
+
+                else if (Config.Totp)
+                {
+                    if (totp is null)
+                        return $"the one-time password secret of '{login}' - 'account {login} --totp'";
+                }
+
+                else if (password is null)
                     return $"the password of '{login}' - 'account {login}'";
 
                 if (Config.Folders.Count == 0)
@@ -190,6 +227,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
             this.Logger    = Logger;
             this.Timings   = Timings ?? new SyncTimings();
             this.password  = Secrets.Read();
+
+            LoadKey();
 
         }
 
@@ -253,18 +292,60 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         /// Whether the servers take the login with the password: true, false,
         /// or null where none could be asked - and what was said.
         /// </summary>
-        public async Task<(Boolean? Accepted, String Said)> CheckLoginAsync(String             Login,
-                                                                            String             Password,
-                                                                            CancellationToken  CancellationToken)
+        public Task<(Boolean? Accepted, String Said)> CheckLoginAsync(String             Login,
+                                                                      String             Password,
+                                                                      CancellationToken  CancellationToken)
+
+            => CheckLoginAsync(Login,
+                               servers => new ServerPool(servers, Login, Password) {
+                                              ConnectTimeout  = Timings.ConnectTimeout,
+                                              RequestTimeout  = TimeSpan.FromSeconds(20)
+                                          },
+                               "with that password",
+                               CancellationToken);
+
+        /// <summary>
+        /// Whether the servers take the login with the SSH key: true, false,
+        /// or null where none could be asked - and what was said.
+        /// </summary>
+        public Task<(Boolean? Accepted, String Said)> CheckLoginAsync(String             Login,
+                                                                      SyncKey            Key,
+                                                                      CancellationToken  CancellationToken)
+
+            => CheckLoginAsync(Login,
+                               servers => new ServerPool(servers, Login, Key) {
+                                              ConnectTimeout  = Timings.ConnectTimeout,
+                                              RequestTimeout  = TimeSpan.FromSeconds(20)
+                                          },
+                               $"with the key {Key.Fingerprint} - is it one of the login's? 'user keys {Login}' at the server's prompt says",
+                               CancellationToken);
+
+        /// <summary>
+        /// Whether the servers take the login with one-time passwords of the
+        /// given secret: true, false, or null where none could be asked.
+        /// </summary>
+        public Task<(Boolean? Accepted, String Said)> CheckLoginAsync(String             Login,
+                                                                      TOTPConfig         Totp,
+                                                                      CancellationToken  CancellationToken)
+
+            => CheckLoginAsync(Login,
+                               servers => new ServerPool(servers, Login, () => HermodTotpKeyboardInteractive.Generate(Totp)) {
+                                              ConnectTimeout  = Timings.ConnectTimeout,
+                                              RequestTimeout  = TimeSpan.FromSeconds(20)
+                                          },
+                               "with one-time passwords of that secret - is it the one 'user totp' made at the server, and does this computer's clock go right?",
+                               CancellationToken);
+
+        private async Task<(Boolean? Accepted, String Said)> CheckLoginAsync(String                                     Login,
+                                                                             Func<IEnumerable<SyncServer>, ServerPool>  Pool,
+                                                                             String                                     With,
+                                                                             CancellationToken                          CancellationToken)
         {
 
             if (Config.Servers.Count == 0)
                 return (null, "There is no server to ask yet.");
 
-            using var probe = new ServerPool(Config.Servers.Select(server => server.ToSyncServer()), Login, Password) {
-                                  ConnectTimeout  = Timings.ConnectTimeout,
-                                  RequestTimeout  = TimeSpan.FromSeconds(20)
-                              };
+            using var probe = Pool(Config.Servers.Select(server => server.ToSyncServer()));
 
             try
             {
@@ -276,7 +357,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
             }
             catch (MimirApiException e) when (e.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
-                return (false, $"{probe.Current} does not take '{Login}' with that password.");
+                return (false, $"{probe.Current} does not take '{Login}' {With}.");
             }
             catch (MimirApiException e)
             {
@@ -310,6 +391,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                 Config.SetLogin(Login);
                 Secrets.Write(Password);
                 password = Password;
+                LoadKey();
 
                 Logger.Log(LogLevel.Info, $"Syncing as '{Login}' now.");
 
@@ -326,7 +408,85 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         }
 
         /// <summary>
-        /// Keep no password any more - and so sync no more, until one is given.
+        /// Sync as the given login from now on, signing in with the SSH key:
+        /// kept - the passphrase of the key, where it has one, where a password
+        /// would be, and no password - and every folder started anew with it.
+        /// </summary>
+        public async Task SetAccountAsync(String   Login,
+                                          KeyFile  Key,
+                                          String?  Passphrase)
+        {
+
+            await changing.WaitAsync().ConfigureAwait(false);
+
+            try
+            {
+
+                await StopLocked().ConfigureAwait(false);
+
+                Config.SetLogin(Login, Key.Path);
+
+                if (Passphrase is not null)
+                    Secrets.Write(Passphrase);
+                else
+                    Secrets.Delete();
+
+                password = Passphrase;
+                LoadKey();
+
+                Logger.Log(LogLevel.Info, $"Syncing as '{Login}' now, signing in with the SSH key {Key.Fingerprint}.");
+
+                StartLocked();
+
+            }
+            finally
+            {
+                changing.Release();
+            }
+
+            RaiseChanged();
+
+        }
+
+        /// <summary>
+        /// Sync as the given login from now on, signing in with one-time
+        /// passwords of the given secret: kept where a password would be, and
+        /// every folder started anew with it.
+        /// </summary>
+        public async Task SetAccountAsync(String      Login,
+                                          TOTPConfig  Totp)
+        {
+
+            await changing.WaitAsync().ConfigureAwait(false);
+
+            try
+            {
+
+                await StopLocked().ConfigureAwait(false);
+
+                Config.SetLogin(Login, Totp: true);
+                Secrets.Write(Totp.ToJSON().ToString(Newtonsoft.Json.Formatting.None));
+
+                password = Secrets.Read();
+                LoadKey();
+
+                Logger.Log(LogLevel.Info, $"Syncing as '{Login}' now, signing in with one-time passwords.");
+
+                StartLocked();
+
+            }
+            finally
+            {
+                changing.Release();
+            }
+
+            RaiseChanged();
+
+        }
+
+        /// <summary>
+        /// Keep no password any more - nor the passphrase of a key - and so
+        /// sync no more, until one is given.
         /// </summary>
         public async Task<Boolean> ForgetPasswordAsync()
         {
@@ -340,6 +500,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                 await StopLocked().ConfigureAwait(false);
                 forgotten  = Secrets.Delete();
                 password   = null;
+                LoadKey();
             }
             finally
             {
@@ -726,7 +887,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                                       Mode ?? this.Mode,
                                       Started,
                                       DateTimeOffset.UtcNow,
-                                      Config.Login,
+                                      Config.Login is String shown && key is not null
+                                          ? $"{shown}, with the SSH key {key.Fingerprint}"
+                                          : Config.Login is String shownTotp && totp is not null
+                                              ? $"{shownTotp}, with one-time passwords"
+                                              : Config.Login,
                                       Missing,
                                       serverLines,
                                       folderLines);
@@ -735,6 +900,91 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
 
         #endregion
 
+
+        #region (private) LoadKey()
+
+        /// <summary>
+        /// The key of the configuration read - with the passphrase kept where a
+        /// password would be - or why not.
+        /// </summary>
+        private void LoadKey()
+        {
+
+            KeyFile?     loaded   = null;
+            String?      problem  = null;
+            TOTPConfig?  secret   = null;
+
+            if (Config.KeyFile is String path &&
+                !KeyFile.TryLoad(path, password, out loaded, out problem))
+            {
+                Logger.Log(LogLevel.Warning, $"The SSH key of '{Config.Login}' cannot be used: {problem}");
+            }
+
+            if (Config.Totp && password is not null && !TryReadTotp(password, out secret, out var why))
+                Logger.Log(LogLevel.Warning, $"The one-time password secret of '{Config.Login}' cannot be used: {why}");
+
+            lock (padlock)
+            {
+                key         = loaded;
+                keyProblem  = problem;
+                totp        = secret;
+            }
+
+        }
+
+        #endregion
+
+        #region (static) TryReadTotp(Text, out Config, out Problem)
+
+        /// <summary>
+        /// A one-time password configuration: the secret alone - Hermod's
+        /// defaults for the rest - or the JSON of a TOTPConfig.
+        /// </summary>
+        public static Boolean TryReadTotp(String                                Text,
+                                          [NotNullWhen(true)]  out TOTPConfig?  Config,
+                                          [NotNullWhen(false)] out String?      Problem)
+        {
+
+            Config   = null;
+            Problem  = null;
+
+            var text = Text.Trim();
+
+            try
+            {
+
+                if (text.StartsWith('{'))
+                {
+                    if (!TOTPConfig.TryParse(Newtonsoft.Json.Linq.JObject.Parse(text), out Config, out Problem))
+                        return false;
+                }
+                else
+                    Config = new TOTPConfig(text);
+
+                // What the generator refuses - a short secret, white space in it -
+                // is refused here, and not at the first request.
+                HermodTotpKeyboardInteractive.Generate(Config, DateTimeOffset.UnixEpoch);
+
+                if (Config.TLSChannelBinding == true)
+                {
+                    Problem = "it asks for the binding to the TLS session, which an HTTPS client of .NET cannot make.";
+                    Config  = null;
+                    return false;
+                }
+
+                return true;
+
+            }
+            catch (Exception e) when (e is ArgumentException or Newtonsoft.Json.JsonException)
+            {
+                Problem = e.Message;
+                Config  = null;
+                return false;
+            }
+
+        }
+
+        #endregion
 
         #region (private) StartLocked() / StopLocked()
 
@@ -752,14 +1002,33 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
 
                 var servers = Config.Servers;
 
-                if (servers.Count == 0 || Config.Login is not String login || password is null)
+                if (servers.Count == 0 || Config.Login is not String login)
                     return;
 
-                pool = new ServerPool(servers.Select(server => server.ToSyncServer()), login, password) {
-                           ConnectTimeout  = Timings.ConnectTimeout,
-                           RetryMin        = Timings.ServerRetryMin,
-                           RetryMax        = Timings.ServerRetryMax
-                       };
+                if (Config.KeyFile is not null ? key is null : Config.Totp ? totp is null : password is null)
+                    return;
+
+                var known = servers.Select(server => server.ToSyncServer());
+
+                var made = totp;
+
+                pool = made is not null
+                           ? new ServerPool(known, login, () => HermodTotpKeyboardInteractive.Generate(made)) {
+                                 ConnectTimeout  = Timings.ConnectTimeout,
+                                 RetryMin        = Timings.ServerRetryMin,
+                                 RetryMax        = Timings.ServerRetryMax
+                             }
+                       : key is not null
+                           ? new ServerPool(known, login, key) {
+                                 ConnectTimeout  = Timings.ConnectTimeout,
+                                 RetryMin        = Timings.ServerRetryMin,
+                                 RetryMax        = Timings.ServerRetryMax
+                             }
+                           : new ServerPool(known, login, password!) {
+                                 ConnectTimeout  = Timings.ConnectTimeout,
+                                 RetryMin        = Timings.ServerRetryMin,
+                                 RetryMax        = Timings.ServerRetryMax
+                             };
 
                 pool.Switched += OnSwitched;
 

@@ -80,6 +80,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
 
         private readonly Lock               padlock  = new();
         private          String?            login;
+        private          String?            keyFile;
+        private          Boolean            totp;
         private readonly List<ServerEntry>  servers  = [];
         private readonly List<FolderEntry>  folders  = [];
 
@@ -95,6 +97,24 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         /// <summary>
         /// The login; null before 'account' named one.
         /// </summary>
+        /// <summary>
+        /// Whether the login signs in with one-time passwords - of the secret
+        /// kept where the password would be.
+        /// </summary>
+        public Boolean                     Totp
+        {
+            get { lock (padlock) return totp; }
+        }
+
+        /// <summary>
+        /// The SSH private key the login signs in with; null where it signs in
+        /// with its password.
+        /// </summary>
+        public String?                     KeyFile
+        {
+            get { lock (padlock) return keyFile; }
+        }
+
         public String?                     Login
         {
             get { lock (padlock) return login; }
@@ -153,7 +173,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                 throw new InvalidDataException($"'{FilePath}' is no JSON: {e.Message}");
             }
 
-            config.login = json?["login"]?.GetValue<String>();
+            config.login   = json?["login"]?.GetValue<String>();
+            config.keyFile = json?["keyFile"]?.GetValue<String>();
+            config.totp    = json?["totp"]?.GetValue<Boolean>() ?? false;
 
             foreach (var server in json?["servers"]?.AsArray() ?? [])
             {
@@ -186,16 +208,21 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         #endregion
 
 
-        #region SetLogin(Login)
+        #region SetLogin(Login, KeyFile = null)
 
         /// <summary>
-        /// Another login, or none.
+        /// Another login, or none - signing in with the given SSH private key,
+        /// or, without one, with its password.
         /// </summary>
-        public void SetLogin(String? Login)
+        public void SetLogin(String?  Login,
+                             String?  KeyFile  = null,
+                             Boolean  Totp     = false)
         {
             lock (padlock)
             {
-                login = Login;
+                login    = Login;
+                keyFile  = KeyFile is not null ? Path.GetFullPath(KeyFile) : null;
+                totp     = Totp && KeyFile is null;
                 Save();
             }
         }
@@ -398,6 +425,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
 
             var json = new JsonObject {
                            ["login"]    = login,
+                           ["keyFile"]  = keyFile,
+                           ["totp"]     = totp ? true : null,
                            ["servers"]  = new JsonArray([ .. servers.Select(server => (JsonNode) new JsonObject {
                                                                                   ["url"]          = server.Url.ToString(),
                                                                                   ["certificate"]  = server.Certificate,

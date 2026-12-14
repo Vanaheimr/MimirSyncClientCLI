@@ -21,9 +21,10 @@ it is set up, it starts at every sign-in and runs in the background.
 > removal. When the server it talks to goes down, it goes on with another
 > one that replicates with it, without loading everything again. It is set up
 > at its prompt, starts at sign-in on each of the three systems, and can be
-> asked from a second terminal how it is doing. There is no tray icon yet, and
-> it signs in with the login's own password, because Mimir has no passwords
-> for single devices yet.
+> asked from a second terminal how it is doing. It signs in with the login's
+> password, with an SSH key the login has, or with time-based one-time
+> passwords — the last two keep no password on this computer. There is no tray
+> icon yet.
 
 ## Run it
 
@@ -57,6 +58,7 @@ mimir-sync@alice> quit
   another certificate, it is refused.
 - **`account`** asks for the password without showing it. Then it asks the
   server whether the login and password are right, and only then keeps them.
+  Two ways keep no password here — see [Signing in without a password](#signing-in-without-a-password).
 - **`folder add <directory> [<path there>]`** syncs the directory with the
   login's private directory, `/home`, unless a path on the servers is given,
   for example `/team/photos` for a mount. A directory that does not exist yet
@@ -71,6 +73,46 @@ All commands, from the folder the clone is in:
 dotnet run --project MimirSyncClientCLI\MimirSyncClientCLI -- --help
 ```
 
+## Signing in without a password
+
+Both of these keep no password on this computer, and both work with every
+server, because the servers replicate the keys and secrets among themselves.
+
+**With an SSH key** the login has on the servers — the same one as for SFTP:
+
+```text
+mimir-sync> account alice --key C:\Users\alice\.ssh\id_ed25519
+```
+
+The administrator gives the login the public key at the server's prompt,
+with `user keys alice add ssh-ed25519 AAAA...`. The client signs a challenge
+of the server's with the key, as `ssh-keygen -Y sign` does, and gets a
+session for it. The private key stays where it is; `client.json` only names
+the file.
+- **Key types:** ed25519, ECDSA and RSA, in OpenSSH's format. PuTTYgen
+  saves a key in that format with *Conversions → Export OpenSSH key*.
+- **Encrypted keys:** the program asks for the passphrase and keeps it as it
+  would keep a password, so that the sync can start at sign-in without you.
+- **Taking the key away** at the server (`user keys alice remove <fingerprint>`)
+  ends the client's sessions at once.
+
+**With time-based one-time passwords:** at the server,
+`user totp alice new` makes a secret and shows it once. Then:
+
+```text
+mimir-sync> account alice --totp
+One-time password secret of 'alice':
+```
+
+- **What crosses the network:** every request carries a one-time password
+  made of the secret just before it goes out (Hermod's TOTP: 12 characters,
+  made anew every 30 seconds). Each one is good for a minute and a half at
+  most, wherever it ends up.
+- **Where the secret is kept:** in the same place as a password would be.
+- **The clock:** this computer's clock has to be right to within about half
+  a minute.
+- **Over SSH:** the same secret also signs in to SFTP, as keyboard-interactive.
+
 ## At the prompt
 
 `help` lists the commands, and Tab completes them.
@@ -79,7 +121,7 @@ dotnet run --project MimirSyncClientCLI\MimirSyncClientCLI -- --help
 |---|---|
 | `status` | The login, the servers (`*` marks the one that answered last, and down ones say why), the folders with their last pass, whether the sync starts at sign-in, and where the log is |
 | `server [list \| add <url> [<sha-256>] \| remove <url or n> \| first <url or n>]` | The servers, asked in this order |
-| `account [<login> [<password>] \| forget]` | The login. Without a password it asks for one, and a password typed on the line stays out of the history |
+| `account [<login> [<password>] \| <login> --key <file> \| <login> --totp [<secret>] \| forget]` | The login, and how it signs in. Without a password it asks for one, and a password typed on the line stays out of the history |
 | `folder [list \| add <dir> [<path>] \| remove <name, n or dir>]` | The folders. A folder that is removed keeps its files, and if it is added again later it is begun anew |
 | `sync [<folder>]` | A pass now, rather than when the next change comes |
 | `pause [<folder>]`, `resume [<folder>]` | Leave a folder (or every folder) alone. This also holds after a restart. What changed meanwhile is synced on `resume` |
@@ -126,9 +168,10 @@ folder went well and 1 if not, for a script or a scheduled task.
 
 Everything this client keeps on this computer is in `MimirSyncClientCLI/config/`,
 or in the folder given with `--config`. None of it goes into git; see
-[`config/README.md`](MimirSyncClientCLI/config/README.md). The password is
-protected with DPAPI for the Windows user. On Linux and macOS it is in a file
-only that user may read (0600).
+[`config/README.md`](MimirSyncClientCLI/config/README.md). The password — or
+the passphrase of the key, or the one-time password secret — is protected
+with DPAPI for the Windows user. On Linux and macOS it is in a file only that
+user may read (0600).
 
 Inside every synced folder, the client keeps its own state in `.mimir-sync/`.
 This is the state both sides last agreed on, and that state is how it tells
@@ -173,9 +216,11 @@ that only records what it was told: nothing of yours is touched.
 - **Window at sign-in on Windows:** a program like this one gets a console
   window when Windows starts it. The sync lets go of that window at once, so
   it may flash briefly.
-- **The password:** the login's own password is kept on this computer. Until
-  Mimir has passwords for single devices, changing it on the server means
-  typing `account` here again.
+- **The password:** with `account <login> <password>`, the login's own
+  password is kept on this computer, and changing it on the server means
+  typing `account` here again. `--key` and `--totp` keep none.
+- **SSH agents:** `--key` reads a key file. Keys held only in an SSH agent
+  (Windows' OpenSSH agent, 1Password, ...) are not used yet.
 - **No tray icon or menu bar icon yet.** `--status` and the log are what there
   is.
 
