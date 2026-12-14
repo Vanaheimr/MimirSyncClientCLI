@@ -151,6 +151,18 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI.Tests
             Assert.That(await Type("folder", "add", Path.Combine(local, "inner")), Does.Contain("lies inside"));
             Assert.That(await Type("folder", "add", Path.Combine(root, "x"), "/home/../etc"), Does.Contain("no path on the servers"));
 
+            // A path there that is not there: made, as a directory here is -
+            // or refused where it cannot be.
+            Assert.That(await Type("folder", "add", Path.Combine(root, "photos"), "/home/photos/2026"), Does.Contain("the directory was made, here and there"));
+            Assert.That((await a.View.StatAsync(VirtualPath.Parse("/home/photos/2026"))).IsDirectory, Is.True);
+
+            var notThere = await Type("folder", "add", Path.Combine(root, "nowhere"), "/nowhere/photos");
+
+            Assert.That(notThere,                                        Does.Contain("/nowhere/photos is not there on the servers, and cannot be made"));
+            Assert.That(notThere,                                        Does.Contain("Nothing was added"));
+            Assert.That(Directory.Exists(Path.Combine(root, "nowhere")), Is.False);
+            Assert.That(service.Config.Folders,                          Has.Count.EqualTo(2));
+
         }
 
         [Test]

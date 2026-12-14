@@ -99,10 +99,17 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                     try
                     {
 
-                        var (folder, made) = await service.AddFolderAsync(Arguments[2], Arguments.Length == 4 ? Arguments[3] : Configuration.DefaultRemotePath);
+                        var (folder, made, madeThere) = await service.AddFolderAsync(Arguments[2], Arguments.Length == 4 ? Arguments[3] : Configuration.DefaultRemotePath);
+
+                        var where = (made, madeThere) switch {
+                                       (true,  true)  => " - the directory was made, here and there",
+                                       (true,  false) => " - the directory was made",
+                                       (false, true)  => " - the directory there was made",
+                                       _              => ""
+                                   };
 
                         return [
-                            $"{folder.Local} is synced with {folder.Remote} now{(made ? " - the directory was made" : "")}.",
+                            $"{folder.Local} is synced with {folder.Remote} now{where}.",
                             service.IsSyncing
                                 ? "What is there comes here, and what is here goes there; a file that is on both sides alike is not copied."
                                 : $"It is synced once it has {service.Missing}."
@@ -150,7 +157,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
 
             => $"{CommandName} [list | add <directory> [<path on the servers>] | remove <name, number or directory>] - " +
                $"the folders here and the paths on the servers each is kept alike with (default {Configuration.DefaultRemotePath}, " +
-                "the private directory); a directory that is not there is made";
+                "the private directory); a directory that is not there is made, here and there";
 
         #endregion
 

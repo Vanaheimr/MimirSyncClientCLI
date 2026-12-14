@@ -62,8 +62,9 @@ mimir-sync@alice> quit
 - **`folder add <directory> [<path there>]`** syncs the directory with the
   login's private directory, `/home`, unless a path on the servers is given,
   for example `/team/photos` for a mount. A directory that does not exist yet
-  is made. What is on both sides at the start ends up on both sides, and files
-  that are alike are not copied.
+  is made, here and on the servers; a path the servers cannot make, such as
+  one beside `/home` and the mounts, is refused. What is on both sides at the
+  start ends up on both sides, and files that are alike are not copied.
 - **`autostart on`** starts the sync at every sign-in. `quit` then hands the
   sync over to that start right away.
 

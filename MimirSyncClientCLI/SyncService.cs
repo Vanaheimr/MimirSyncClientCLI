@@ -645,15 +645,16 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         /// </summary>
         /// <param name="Local">The directory on this computer.</param>
         /// <param name="Remote">The path on the servers, as the login sees it.</param>
-        /// <returns>The folder, and whether its directory was made.</returns>
-        public async Task<(FolderEntry Folder, Boolean Made)> AddFolderAsync(String  Local,
-                                                                             String  Remote)
+        /// <returns>The folder, whether its directory was made, and whether its path on the servers was.</returns>
+        public async Task<(FolderEntry Folder, Boolean Made, Boolean MadeThere)> AddFolderAsync(String  Local,
+                                                                                                String  Remote)
         {
 
             await changing.WaitAsync().ConfigureAwait(false);
 
             FolderEntry  folder;
             Boolean      made;
+            Boolean      madeThere = false;
 
             try
             {
@@ -667,12 +668,35 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                     throw new ArgumentException($"'{Remote}' is no path on the servers: it is a path as the login sees it there, such as /home or /home/photos.");
 
                 var local  = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Local));
+                var remote = "/" + String.Join("/", segments);
+
+                // The path there, where a server is at hand: made where it is
+                // not there, as the directory here is - and refused where it
+                // cannot be. Where none is, the first pass makes it.
+                MimirApi? now;
+
+                lock (padlock)
+                    now = api;
+
+                if (now is not null)
+                {
+                    try
+                    {
+                        madeThere = await now.EnsureFolderAsync(remote).ConfigureAwait(false);
+                    }
+                    catch (MimirApiException e)
+                    {
+                        throw new ArgumentException($"{remote} is not there on the servers, and cannot be made: {e.Message}");
+                    }
+                    catch (Exception e) when (e is ServersUnavailableException or ServerFailedException or HttpRequestException)
+                    { }
+                }
 
                 made       = !Directory.Exists(local);
 
                 Directory.CreateDirectory(local);
 
-                folder     = new FolderEntry(local, "/" + String.Join("/", segments));
+                folder     = new FolderEntry(local, remote);
 
                 Config.AddFolder(folder);
 
@@ -692,7 +716,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
 
             RaiseChanged();
 
-            return (folder, made);
+            return (folder, made, madeThere);
 
         }
 
