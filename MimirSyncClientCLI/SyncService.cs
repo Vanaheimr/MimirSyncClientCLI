@@ -300,7 +300,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                                servers => new ServerPool(servers, Login, Password) {
                                               ConnectTimeout  = Timings.ConnectTimeout,
                                               RequestTimeout  = TimeSpan.FromSeconds(20),
-                                              OpenChannel     = SshSyncChannel.Opener(null, null)
+                                              OpenChannel     = SshSyncChannel.Opener(null, null, DNS: Settings.DNS)
                                           },
                                "with that password",
                                CancellationToken);
@@ -317,7 +317,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                                servers => new ServerPool(servers, Login, Key) {
                                               ConnectTimeout  = Timings.ConnectTimeout,
                                               RequestTimeout  = TimeSpan.FromSeconds(20),
-                                              OpenChannel     = SshSyncChannel.Opener(Key as KeyFile, null)
+                                              OpenChannel     = SshSyncChannel.Opener(Key as KeyFile, null, DNS: Settings.DNS)
                                           },
                                $"with the key {Key.Fingerprint} - is it one of the login's? 'user keys {Login}' at the server's prompt says",
                                CancellationToken);
@@ -334,7 +334,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                                servers => new ServerPool(servers, Login, () => HermodTotpKeyboardInteractive.Generate(Totp)) {
                                               ConnectTimeout  = Timings.ConnectTimeout,
                                               RequestTimeout  = TimeSpan.FromSeconds(20),
-                                              OpenChannel     = SshSyncChannel.Opener(null, Totp)
+                                              OpenChannel     = SshSyncChannel.Opener(null, Totp, DNS: Settings.DNS)
                                           },
                                "with one-time passwords of that secret - is it the one 'user totp' made at the server, and does this computer's clock go right?",
                                CancellationToken);
@@ -1044,20 +1044,20 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                                  ConnectTimeout  = Timings.ConnectTimeout,
                                  RetryMin        = Timings.ServerRetryMin,
                                  RetryMax        = Timings.ServerRetryMax,
-                                 OpenChannel     = SshSyncChannel.Opener(null, made)
+                                 OpenChannel     = SshSyncChannel.Opener(null, made, DNS: Settings.DNS)
                              }
                        : key is not null
                            ? new ServerPool(known, login, key) {
                                  ConnectTimeout  = Timings.ConnectTimeout,
                                  RetryMin        = Timings.ServerRetryMin,
                                  RetryMax        = Timings.ServerRetryMax,
-                                 OpenChannel     = SshSyncChannel.Opener(key, null)
+                                 OpenChannel     = SshSyncChannel.Opener(key, null, DNS: Settings.DNS)
                              }
                            : new ServerPool(known, login, password!) {
                                  ConnectTimeout  = Timings.ConnectTimeout,
                                  RetryMin        = Timings.ServerRetryMin,
                                  RetryMax        = Timings.ServerRetryMax,
-                                 OpenChannel     = SshSyncChannel.Opener(null, null)
+                                 OpenChannel     = SshSyncChannel.Opener(null, null, DNS: Settings.DNS)
                              };
 
                 pool.Switched += OnSwitched;

@@ -243,7 +243,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
             }
 
             var server        = new SyncServer(Url);
-            var (shown, why)  = await SshSyncChannel.HostKeyOfAsync(server.Host, server.Port, TimeSpan.FromSeconds(10), CancellationToken);
+            var (shown, why)  = await SshSyncChannel.HostKeyOfAsync(server.Host, server.Port, TimeSpan.FromSeconds(10), CancellationToken, cli.Service.Settings.DNS);
 
             if (shown is not null && pin is null)
                 return [

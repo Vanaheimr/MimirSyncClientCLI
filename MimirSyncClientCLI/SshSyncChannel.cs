@@ -42,9 +42,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         #region Data
 
         /// <summary>
-        /// Hermod's SSH client asks no resolver of the operating system: the
-        /// host names of the servers go to the DNS servers of the network
-        /// configuration, with this client - one for all channels, for its cache.
+        /// Hermod's SSH client asks no resolver of the operating system, and
+        /// without a DNS client takes no host name but "localhost": the host
+        /// names of the servers go to the DNS servers of the network
+        /// configuration, with this client - one for all channels, for its
+        /// cache - unless another one is given.
         /// </summary>
         private static readonly Lazy<DNSClient> dns = new (() => new DNSClient(), LazyThreadSafetyMode.ExecutionAndPublication);
 
@@ -65,7 +67,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         #endregion
 
 
-        #region (static) Opener(Key, Totp, PingEvery)
+        #region (static) Opener(Key, Totp, PingEvery = null, DNS = null)
 
         /// <summary>
         /// What opens the channels of the servers of a pool: with the key, or
@@ -73,9 +75,14 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         /// taken, so that a pool of a login with a password passes SSH servers
         /// over and says why.
         /// </summary>
-        public static SyncChannelOpener Opener(KeyFile?     Key,
-                                               TOTPConfig?  Totp,
-                                               TimeSpan?    PingEvery = null)
+        /// <param name="Key">The login's SSH key, or null.</param>
+        /// <param name="Totp">The secret of the login's one-time passwords, or null.</param>
+        /// <param name="PingEvery">How often a channel is pinged; every 30 seconds by default.</param>
+        /// <param name="DNS">Where the host names are asked for; null for the DNS servers of the network configuration.</param>
+        public static SyncChannelOpener Opener(KeyFile?      Key,
+                                               TOTPConfig?   Totp,
+                                               TimeSpan?     PingEvery  = null,
+                                               IDNSClient?   DNS        = null)
 
             => async (server, login, received, closed, cancellationToken) => {
 
@@ -94,7 +101,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                                                            Port          = IPPort.Parse((UInt16) server.Port),
                                                            Ssh           = new SSHClientOptions {
                                                                                Username             = User_Id.Parse(login),
-                                                                               DNSClient            = dns.Value,
+                                                                               DNSClient            = DNS ?? dns.Value,
                                                                                Credentials          = Key is not null ? [ Key.SshKey ] : [],
                                                                                KeyboardInteractive  = Totp is not null ? HermodTotpKeyboardInteractive.Answer(Totp) : null,
                                                                                VerifyHostKey        = blob => (shown = SshFingerprint.Sha256(blob)) == server.HostKey,
@@ -139,7 +146,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
 
         #endregion
 
-        #region (static) HostKeyOfAsync(Host, Port, Timeout, CancellationToken)
+        #region (static) HostKeyOfAsync(Host, Port, Timeout, CancellationToken, DNS = null)
 
         /// <summary>
         /// The SHA-256 fingerprint of the host key the SSH server shows - asked
@@ -149,7 +156,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         public static async Task<(String? HostKey, String? Error)> HostKeyOfAsync(String             Host,
                                                                                     Int32              Port,
                                                                                     TimeSpan           Timeout,
-                                                                                    CancellationToken  CancellationToken)
+                                                                                    CancellationToken  CancellationToken,
+                                                                                    IDNSClient?        DNS   = null)
         {
 
             String? shown = null;
@@ -163,7 +171,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
                                                               IPPort.Parse((UInt16) Port),
                                                               new SSHClientOptions {
                                                                   Username       = User_Id.Parse("mimir-sync-probe"),
-                                                                  DNSClient      = dns.Value,
+                                                                  DNSClient      = DNS ?? dns.Value,
                                                                   ConnectTimeout = Timeout,
                                                                   // Seen, and refused: nothing more goes to it.
                                                                   VerifyHostKey  = blob => {

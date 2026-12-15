@@ -63,6 +63,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI
         /// <summary>From which level up the console shows the log; null for none.</summary>
         public LogLevel?  ConsoleLogLevel       { get; set; } = LogLevel.Info;
 
+        /// <summary>
+        /// Where the host names of the servers over SSH are asked for; null for
+        /// the DNS servers of the network configuration. No switch sets it: it
+        /// is for a test with a DNS server of its own.
+        /// </summary>
+        public Hermod.DNS.IDNSClient?  DNS      { get; set; }
+
         /// <summary>The login, the servers and the folders.</summary>
         public String     ClientFilePath
             => Path.Combine(ConfigDirectory, "client.json");

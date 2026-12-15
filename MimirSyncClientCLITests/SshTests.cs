@@ -17,6 +17,8 @@
 
 #region Usings
 
+using org.GraphDefined.Vanaheimr.Hermod;
+using org.GraphDefined.Vanaheimr.Hermod.DNS;
 using org.GraphDefined.Vanaheimr.Hermod.SSH;
 
 #endregion
@@ -184,6 +186,67 @@ namespace org.GraphDefined.Vanaheimr.Mimir.SyncClient.CLI.Tests
 
             Assert.That(ssh.Sessions.Any(session => session.Kind == "sync" && session.Login == TestServer.Login), Is.True);
             Assert.That(await Type("server", "list"), Does.Contain($"* {Url}/"));
+
+        }
+
+        /// <summary>
+        /// A server by its name - which Hermod's SSH client takes only with a
+        /// DNS client, as it asks no resolver of the operating system. The name
+        /// is known to a DNS server of this test's own alone.
+        /// </summary>
+        [Test]
+        [CancelAfter(60_000)]
+        public async Task AServerOverSsh_ByItsName_IsFoundOverDNS(CancellationToken CancellationToken)
+        {
+
+            var dns = new DNSServer(new AuthoritativeDNSRequestHandler(
+                                        new InMemoryDNSZone().Add(new A(DomainName. Parse("mimir.example.test."),
+                                                                        DNSQueryClasses.IN,
+                                                                        TimeSpan.   FromMinutes(5),
+                                                                        IPv4Address.Localhost))),
+                                    new DNSServerOptions {
+                                        UDPUnicastSocket    = new IPSocket(IPv4Address.Localhost, IPPort.Zero),
+                                        EnableUDPMulticast  = false,
+                                        EnableTCPUnicast    = false
+                                    });
+
+            try
+            {
+
+                await dns.Start();
+
+                settings.DNS = new DNSClient(IPv4Address.Localhost,
+                                             Port:           dns.ActiveUDPUnicastSocket!.Value.Port,
+                                             QueryTimeout:   TimeSpan.FromSeconds(10),
+                                             UseQueryCache:  false);
+
+                await Close();
+                await Open();
+
+                var url = $"ssh://mimir.example.test:{ssh.Port}";
+
+                // The host key asked for by the name.
+                Assert.That(await Type("server", "add", url), Does.Contain("shows the host key").And.Contain($"  {HostKey}"));
+
+                await Type("server", "add", url, HostKey);
+
+                Assert.That(await Type("account", TestServer.Login, "--key", NewKey()), Does.Contain("takes 'alice'"));
+
+                var local = Path.Combine(root, "here", "Docs");
+
+                await server.WriteAsync("/home/by-name.txt", "found over DNS");
+                await Type("folder", "add", local);
+
+                var synced = await Type("sync");
+
+                Assert.That(synced,                                            Does.Contain("1 down"), synced);
+                Assert.That(File.ReadAllText(Path.Combine(local, "by-name.txt")), Is.EqualTo("found over DNS"));
+
+            }
+            finally
+            {
+                await dns.Stop();
+            }
 
         }
 
