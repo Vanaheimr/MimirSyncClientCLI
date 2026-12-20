@@ -7,6 +7,7 @@
   -->
   <Folder Name="/Dependencies/">
     <Project Path="libs/Styx/Styx/Styx.csproj" />
+    <Project Path="libs/MetrologicalCBOR.NET/MetrologicalCBOR/MetrologicalCBOR.csproj" />
     <Project Path="libs/Mimir/MimirSyncClient/MimirSyncClient.csproj" />
   </Folder>
   <Project Path="MimirSyncClientCLI/MimirSyncClientCLI.csproj" />

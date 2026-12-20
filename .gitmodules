@@ -7,3 +7,6 @@
 [submodule "libs/Mimir"]
 	path = libs/Mimir
 	url = https://github.com/Vanaheimr/Mimir.git
+[submodule "libs/MetrologicalCBOR.NET"]
+	path = libs/MetrologicalCBOR.NET
+	url = https://github.com/Vanaheimr/MetrologicalCBOR.NET.git
