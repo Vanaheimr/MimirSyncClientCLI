@@ -15,7 +15,7 @@ code ([`Configuration.cs`](MimirSyncClientCLI/Configuration.cs)), a banner that
 says what matters, and a command line with Tab completion while it runs. Once
 it is set up, it starts at every sign-in and runs in the background.
 
-> **Status: phase 13 of the work plan, the first version.** Folders are synced
+> **Status: in use, built from source — there are no releases yet.** Folders are synced
 > both ways: moves stay moves, a file changed on both sides keeps the servers'
 > version and gets a conflict copy beside it, and a change wins over a
 > removal. When the server it talks to goes down, it goes on with another
@@ -257,7 +257,9 @@ that only records what it was told: nothing of yours is touched.
 |---|---|
 | `MimirSyncClientCLI/` | The program: `Program.cs` (switches, how it runs), `SyncService.cs` (the folders, the servers, the login), `Autostart.cs`, `Instance.cs` (one sync per configuration), `CLI/CLICommands/` (one file per command) |
 | `MimirSyncClientCLITests/` | The tests, with real Mimir servers |
-| `libs/Mimir`, `libs/Hermod`, `libs/Styx` | The libraries, as pinned submodules: the sync and the servers of the tests, HTTP, and the command line |
+| `libs/Mimir`, `libs/Hermod`, `libs/Styx` | The libraries, as pinned submodules: the sync and the servers of the tests, HTTP and SSH, and the command line |
+| `libs/MetrologicalCBOR.NET`, `libs/TOTP.NET` | What those need: CBOR, and time-based one-time passwords |
+| `SECURITY.md` | How to report a vulnerability |
 
 ## License
 
