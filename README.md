@@ -1,6 +1,6 @@
 # MimirSyncClientCLI
 
-[![CI](https://github.com/Vanaheimr/MimirSyncClientCLI/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanaheimr/MimirSyncClientCLI/actions/workflows/ci.yml)
+[![CI](https://github.com/Vanaheimr/MimirSyncClientCLI/actions/workflows/ci.yml/badge.svg?branch=master&event=push)](https://github.com/Vanaheimr/MimirSyncClientCLI/actions/workflows/ci.yml)
 
 The sync client of [Mimir](https://github.com/Vanaheimr/Mimir), the file
 server of [MimirCLI](https://github.com/Vanaheimr/MimirCLI): it keeps folders
